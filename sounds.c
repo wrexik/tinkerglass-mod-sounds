@@ -59,7 +59,7 @@ static buzzer_play_fn g_real_play;
 static int g_waiting;
 static int g_cancel_current;         /* stays set across a quick unmute until the next dequeue */
 static int g_stock_calls;            /* active forwarding calls to DJI's buzzer_play */
-static int g_late_stock_seen;        /* first late-load call was stock audio */
+static int g_late_stock_seen;        /* stock audio while the late-loaded player was being set up */
 #endif
 #ifndef TG_FLAT
 static gs_playback_fn g_real_note;   /* the real gs_buzzer_playback */
@@ -72,8 +72,6 @@ static play_back_fn g_play_back;     /* BuzzerManager::playBack(int, int, int) *
  * instead of queueing them) */
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cv;
-#ifdef TG_FLAT
-#endif
 static const snd_pattern *g_pending;
 static int g_pending_stock;          /* preview of Original: one stock click */
 
@@ -108,6 +106,9 @@ static void load_tune(void) {
 static int request_tune(int event) {
     pthread_mutex_lock(&g_mu);
     int enabled = g_trigger == event && __atomic_load_n(&g_choice, __ATOMIC_RELAXED) != SND_OFF;
+#ifdef TG_FLAT
+    if (event == TUNE_STARTUP && g_late_stock_seen) enabled = 0;
+#endif
     if (enabled) {
         __atomic_store_n(&g_stop_tune, 1, __ATOMIC_RELEASE);
         g_pending = NULL;
@@ -131,6 +132,22 @@ static void cancel_playback(void) {
     g_pending_tune = 0;
     pthread_mutex_unlock(&g_mu);
 }
+
+#ifdef TG_FLAT
+/* Before a stock sound is forwarded, active or not. All of it under g_mu: the worker queues the
+ * startup tune and takes requests under it, so the sound comes before or after, never between. */
+static void stock_begin(void) {
+    pthread_mutex_lock(&g_mu);
+    __atomic_fetch_add(&g_stock_calls, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&g_waiting, __ATOMIC_SEQ_CST)) g_late_stock_seen = 1;
+    __atomic_store_n(&g_cancel_current, 1, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g_stop_tune, 1, __ATOMIC_RELEASE);
+    g_pending = NULL;
+    g_pending_stock = 0;
+    g_pending_tune = 0;
+    pthread_mutex_unlock(&g_mu);
+}
+#endif
 
 static void request(const snd_pattern *p, int stock) {
     pthread_mutex_lock(&g_mu);
@@ -190,12 +207,7 @@ int buzzer_play(unsigned int id, const char *wav, bool sync, unsigned int count)
         }
     }
 #ifdef TG_FLAT
-    if (!nav) {
-        __atomic_store_n(&g_cancel_current, 1, __ATOMIC_SEQ_CST);
-        __atomic_fetch_add(&g_stock_calls, 1, __ATOMIC_SEQ_CST);
-        if (__atomic_load_n(&g_waiting, __ATOMIC_SEQ_CST))
-            __atomic_store_n(&g_late_stock_seen, 1, __ATOMIC_SEQ_CST);
-    }
+    if (!nav) stock_begin();
     buzzer_play_fn real = __atomic_load_n(&g_real_play, __ATOMIC_SEQ_CST);
     if (!real) {
         real = (buzzer_play_fn)tg_sym_next("buzzer_play", (const void *)buzzer_play);
@@ -323,8 +335,8 @@ static void *worker(void *arg) {
         pthread_mutex_lock(&g_mu);
         while (!__atomic_load_n(&g_real_play, __ATOMIC_SEQ_CST)) pthread_cond_wait(&g_cv, &g_mu);
         pthread_mutex_unlock(&g_mu);
-        __atomic_store_n(&g_waiting, 0, __ATOMIC_RELEASE);
         if (!resolve_player()) {
+            __atomic_store_n(&g_waiting, 0, __ATOMIC_RELEASE);
             TG_LOG(H, TG_WARN, "DJI's buzzer API not found; all sounds stay stock");
             return NULL;
         }
@@ -332,8 +344,9 @@ static void *worker(void *arg) {
         g_volume = read_volume();
         load_tune();
         activate();
-        if (!__atomic_load_n(&g_late_stock_seen, __ATOMIC_SEQ_CST))
-            request_tune(TUNE_STARTUP);
+        request_tune(TUNE_STARTUP);
+        /* Only now: a stock sound during the setup above must still drop the tune. */
+        __atomic_store_n(&g_waiting, 0, __ATOMIC_RELEASE);
     }
 #endif
     for (;;) {

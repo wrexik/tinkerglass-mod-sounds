@@ -47,6 +47,7 @@ for (const flat of [false, true]) {
         if (flat && mode === 1) {
           run("quick");
           run("warning");
+          for (const when of ["late-tune", "late-first", "late-setup"]) run(when);
         }
         if (flat) run("late");
       }

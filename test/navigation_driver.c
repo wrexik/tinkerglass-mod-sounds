@@ -27,6 +27,7 @@ static int mute;
 static const char *trigger, *melody;
 static const char *choice_name;
 static const char *volume_str;
+static int warn_in_setup;            /* a warning arrives while the worker reads the settings */
 static int config(const char *mod, const char *key, char *out, int len) {
     (void)mod; (void)len;
 #ifndef TG_FLAT
@@ -35,6 +36,10 @@ static int config(const char *mod, const char *key, char *out, int len) {
     if (choice_name && !strcmp(key, "sound")) { strcpy(out, choice_name); return strlen(out); }
     if (volume_str && !strcmp(key, "volume")) { strcpy(out, volume_str); return strlen(out); }
     if (trigger && !strcmp(key, "trigger")) { strcpy(out, trigger); return strlen(out); }
+    if (warn_in_setup && !strcmp(key, "tune")) {
+        warn_in_setup = 0;
+        assert(buzzer_play(7, "warning.wav", false, 0) == 45);
+    }
     if (melody && !strcmp(key, "tune")) { strcpy(out, melody); return strlen(out); }
     if (!mute) return 0;
     if (!strcmp(key, "sound")) { strcpy(out, "Off"); return 3; }
@@ -185,6 +190,25 @@ static void check_tune(void *lib, const tg_host *host, int (*init)(const tg_host
     assert(__atomic_load_n(&warned, __ATOMIC_ACQUIRE));
 }
 
+#ifdef TG_FLAT
+/* The player loads after init: the startup tune plays unless stock audio came during the setup. */
+static void check_late_tune(void *lib, const char *when) {
+    int fds[2], *sink = dlsym(lib, "note_fd");
+    assert(sink && pipe(fds) == 0);
+    *sink = fds[1];
+    int first = !strcmp(when, "late-first"), during = !strcmp(when, "late-setup");
+    if (during) warn_in_setup = 1;
+    /* the first call is what finds the player and wakes the worker */
+    if (first) assert(buzzer_play(7, "warning.wav", false, 0) == 45);
+    else assert(buzzer_play(7, "4-Back.wav", false, 0) == 47);
+    for (int i = 0; i < 1000 && !__atomic_load_n(&ready, __ATOMIC_ACQUIRE); i++) usleep(1000);
+    assert(__atomic_load_n(&ready, __ATOMIC_ACQUIRE) && !warn_in_setup);
+    struct pollfd reader = { .fd = fds[0], .events = POLLIN };
+    if (first || during) assert(poll(&reader, 1, 100) == 0);
+    else expect_tone(fds[0], 2093, 214);
+}
+#endif
+
 int main(int argc, char **argv) {
     assert(argc == 4 || argc == 5);
     int mode = atoi(argv[3]);
@@ -195,8 +219,13 @@ int main(int argc, char **argv) {
     void (*changed)(int) = dlsym(mod, "tg_mod_changed");
     assert(buzzer_play && init && changed);
     static const tg_host host = { .cfg_get = config, .log = logger };
-    int late = argc == 5 && !strcmp(argv[4], "late");
+    int late = argc == 5 && !strncmp(argv[4], "late", 4), late_tune = late && argv[4][4];
     assert(buzzer_play(7, "warning.wav", true, 0) == 0);
+    if (late_tune) {
+        trigger = "Startup";
+        melody = "Tune:d=8,o=5,b=140:c,e,g";
+    }
+    /* init reads the settings itself, before the worker does */
     if (late) assert(init(&host) == 0);
 #ifdef TG_FLAT
     check_choices();
@@ -208,6 +237,12 @@ int main(int argc, char **argv) {
     assert(note && note(NULL, 440, 25, 80) == -1);
     void *lib = dlopen(argv[2], RTLD_NOW | RTLD_GLOBAL);
     assert(lib);
+#endif
+#ifdef TG_FLAT
+    if (late_tune) {
+        check_late_tune(lib, argv[4]);
+        return 0;
+    }
 #endif
     check_stock();
     if (argc == 5 && !strcmp(argv[4], "tune")) {
