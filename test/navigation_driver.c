@@ -61,6 +61,9 @@ static void check_stock(void) {
     assert(buzzer_play(7, "warning.wav", true, 0) == 45);
     assert(buzzer_play(7, "warning.wav", true, 3) == 42);
     assert(buzzer_play(7, "4-Back.wav", true, 3) == 46);
+#ifdef TG_FLAT
+    assert(buzzer_play(7, "4-Back.wav", true, 0) == 47);
+#endif
 }
 
 #ifdef TG_FLAT

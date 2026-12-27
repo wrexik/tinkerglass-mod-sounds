@@ -69,3 +69,10 @@ second click and forwards a stock warning. After the held note finishes,
 neither the remaining preset nor the queued click plays. A later Move
 still works. This checks ordering only. An in-progress note cannot be
 interrupted and the fixture cannot measure physical warning audibility.
+
+On N3, repeat requests go straight to the stock player. Custom melodies
+leave 2 ms between successive pitched notes so a warning already looping
+can take the buzzer lock. This does not guarantee scheduling priority.
+On the bench, check a safely simulated repeating warning that starts
+before the tune as well as one that starts during it. Neither case has
+been verified on goggles.

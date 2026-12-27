@@ -181,7 +181,7 @@ static buzzer_play_fn resolve_real_play(void) {
     buzzer_play_fn real = __atomic_load_n(&g_real_play, __ATOMIC_SEQ_CST);
     if (!real) {
 #ifdef TG_FLAT
-        real = (buzzer_play_fn)tg_sym_next("buzzer_play", (const void *)buzzer_play);
+        real = (buzzer_play_fn)tg_sym_next("buzzer_play", NULL);
         if (real) __atomic_store_n(&g_real_play, real, __ATOMIC_SEQ_CST);
 #else
         real = (buzzer_play_fn)dlsym(RTLD_NEXT, "buzzer_play");
@@ -196,7 +196,13 @@ static buzzer_play_fn resolve_real_play(void) {
 __attribute__((visibility("default")))
 int buzzer_play(unsigned int id, const char *wav, bool sync, unsigned int count) {
     int nav = is_nav_sound(wav, count);
-    if (__atomic_load_n(&g_active, __ATOMIC_ACQUIRE)) {
+#ifdef TG_FLAT
+    if (sync) nav = 0;   /* On N3 this flag requests repetition until stopped. */
+    const int repeat = sync;
+#else
+    const int repeat = 0;
+#endif
+    if (!repeat && __atomic_load_n(&g_active, __ATOMIC_ACQUIRE)) {
         if (!count && snd_kind_of(wav) == SND_SELECT && request_tune(TUNE_SELECT)) return 1;
         const snd_pattern *p = NULL;
         switch (snd_decide(__atomic_load_n(&g_choice, __ATOMIC_RELAXED), __atomic_load_n(&g_volume, __ATOMIC_RELAXED),
@@ -210,7 +216,7 @@ int buzzer_play(unsigned int id, const char *wav, bool sync, unsigned int count)
     if (!nav) stock_begin();
     buzzer_play_fn real = __atomic_load_n(&g_real_play, __ATOMIC_SEQ_CST);
     if (!real) {
-        real = (buzzer_play_fn)tg_sym_next("buzzer_play", (const void *)buzzer_play);
+        real = (buzzer_play_fn)tg_sym_next("buzzer_play", NULL);
         if (real) {
             __atomic_store_n(&g_real_play, real, __ATOMIC_SEQ_CST);
             if (__atomic_load_n(&g_waiting, __ATOMIC_SEQ_CST)) {
@@ -265,7 +271,8 @@ static void play(const snd_pattern *p, int custom) {
     int vol = __atomic_load_n(&g_volume, __ATOMIC_RELAXED);
     for (int i = 0; i < p->count; i++) {
 #ifdef TG_FLAT
-        /* A note already in the player must finish on its own. */
+        /* A warning already looping in DJI's player can be waiting on the same note lock. */
+        if (custom && i && p->n[i].duty && p->n[i - 1].duty) usleep(2000);
         if (__atomic_load_n(&g_cancel_current, __ATOMIC_SEQ_CST) ||
             __atomic_load_n(&g_stock_calls, __ATOMIC_SEQ_CST)) return;
 #endif
@@ -420,7 +427,7 @@ int tg_mod_init(const tg_host *host) {
 
 #ifdef TG_FLAT
     /* Wait for the stock forwarding path before handling any navigation requests. */
-    int late = !tg_sym_next("buzzer_play", (const void *)buzzer_play);
+    int late = !tg_sym_next("buzzer_play", NULL);
     if (!late && !resolve_player()) {
 #else
     /* C++ members of DJI's BuzzerManager (libapp_util.so), by their mangled names */

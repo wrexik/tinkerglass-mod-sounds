@@ -17,7 +17,7 @@ manifest.capabilities = ["plays navigation tones and optional RTTTL melodies thr
 // The release screenshots show Goggles 3 controls that the N3 omits.
 delete manifest.images;
 delete manifest.config.all;
-manifest.config.sound.help = "Choose Move, Select and Back sounds. Off also silences custom tunes.";
+manifest.config.sound.help = "Both menus can use Select for Move and Back. Off also silences custom tunes.";
 manifest.config.volume.help = "Adjust navigation and melody volume. Original at 100% uses stock clicks.";
 mkdirSync(dir, { recursive: true });
 for (const file of ["sounds.c", "patterns.h", "rtttl.h", "LICENSE", "NOTICE"])

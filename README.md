@@ -9,7 +9,7 @@ track into **RTTTL melody**. Try `Tune:d=8,o=5,b=140:c,e,g`.
 - **Startup** plays once when the Sounds player becomes available in each
   Tinkerglass session. Restarting Tinkerglass starts another session.
 - **Select** replaces Select clicks. The current Tinkerglass console requests
-  Select for all its buttons. DJI menus can request Move and Back separately.
+  Select for all its buttons. On N3 the DJI menu can also use Select for Move and Back.
 
 Melody / Mute set to Off silences custom playback. A new click or a stock
 alert cancels the rest of the tune. A tone already playing can finish.
