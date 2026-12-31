@@ -8,7 +8,7 @@ const root = resolve(import.meta.dirname, "..");
 const output = resolve(root, "out/preview");
 mkdirSync(output, { recursive: true });
 const bin = resolve(root, "out/notes");
-execFileSync("cc", ["-std=gnu11", "-DTG_FLAT=1", "-Wall", "-Wextra", "-Werror",
+execFileSync("cc", ["-std=gnu11", "-Wall", "-Wextra", "-Werror",
   resolve(root, "preview/notes.c"), "-o", bin, "-lm"]);
 const notes = JSON.parse(execFileSync(bin, { encoding: "utf8" }));
 const { sound, volume, tune } = JSON.parse(readFileSync(resolve(root, "mod.json"), "utf8")).config;

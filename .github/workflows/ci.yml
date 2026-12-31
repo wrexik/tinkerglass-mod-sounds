@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     if: github.ref_type != 'tag'
-    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-build.yaml@57ef715e70c4164219f8d8586d0cfdfe9a431e14
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-build.yaml@7c68202fc98fd1dc827da11873dd3b54aab2d875
   navigation:
     if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: tinkerglass-org/tinkerglass
-          ref: 63d0d18d4b74dd62e8d30a77ecb0de7f078c8d91
+          ref: 225afd69600212cc01c75268bb93a778d896824b
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -46,4 +46,4 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@57ef715e70c4164219f8d8586d0cfdfe9a431e14
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@7c68202fc98fd1dc827da11873dd3b54aab2d875

@@ -5,7 +5,7 @@
   "name": "Sounds",
   "version": "1.3.1",
   "summary": "Choose how the goggles' button clicks sound (soft clicks, chimes, bubbles, wood or a quiet tick) and how loud the buzzer is.",
-  "description": "Customize Move, Select and Back. Changes play a preview. On Goggles 3 the melody also changes the connection chime. Apply to all sounds is on by default on Goggles 3 and lets volume and Off affect warnings too. The experimental N3 build keeps connection sounds and warnings at stock volume.",
+  "description": "Customize Move, Select and Back. Changes play a preview. Presets also change the connected chime. Apply to all sounds is on by default on Goggles 3 and lets volume and Off affect warnings too. The experimental N3 build keeps warnings at stock volume.",
   "images": [
     "docs/screenshots/settings1.png",
     "docs/screenshots/settings2.png"
@@ -50,7 +50,7 @@
         "Off"
       ],
       "live": true,
-      "help": "Choose the Move, Select and Back sounds. Off mutes these clicks. On Goggles 3 the melody also changes the connection chime."
+      "help": "Choose the Move, Select and Back sounds. Off mutes these clicks. Presets also change the connected chime."
     },
     "volume": {
       "type": "int",
@@ -80,7 +80,7 @@
         "Select"
       ],
       "live": true,
-      "help": "Play an RTTTL melody once per Tinkerglass session or on Select. Melody / Mute set to Off silences it."
+      "help": "Startup plays once per session. Select plays on every Tinkerglass console button. Off silences the tune."
     },
     "tune": {
       "type": "string",

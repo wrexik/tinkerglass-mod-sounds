@@ -56,12 +56,13 @@ Experimental until it has been checked on the goggles ([docs/safety.md](https://
 
 ## Goggles N3 development
 
-The N3 build customizes Move, Select and Back only. Connection sounds and alerts
-stay with the stock player even when Off is selected. The N3 alpha omits Apply to all sounds
+The N3 alpha targets 01.00.0900 and 01.00.1500. Presets replace navigation
+clicks and the connected chime. Off leaves the connected chime audible.
+Warnings and repeating requests use the stock player. The N3 alpha omits Apply to all sounds
 and ignores saved values for that setting. The manifest still lists Goggles 3 only, pending the
 [hardware checks](docs/safety.md).
 
-With this checkout in `mods-external/sounds` under Tinkerglass core 63d0d18d,
+With this checkout in `mods-external/sounds` under Tinkerglass core 225afd69,
 run from the core root on Linux with Node 24, a C compiler, unzip, readelf and the Android NDK.
 
 ```sh

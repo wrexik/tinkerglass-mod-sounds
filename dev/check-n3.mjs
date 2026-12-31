@@ -9,7 +9,7 @@ const archive = resolve(process.argv[2]);
 const entry = path => execFileSync("unzip", ["-p", archive, path]);
 const { manifest } = JSON.parse(entry("release.json"));
 assert.equal(manifest.id, "sounds");
-assert.deepEqual(manifest.platforms, { zv300: "1.0.900" });
+assert.deepEqual(manifest.platforms, { zv300: "1.0.900 || 1.0.1500" });
 assert.equal(manifest.maturity, "alpha");
 assert.equal(manifest.default, false);
 assert.equal(manifest.config.trigger.default, "Off");

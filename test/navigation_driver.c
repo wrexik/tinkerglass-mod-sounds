@@ -8,7 +8,7 @@
 #include "../patterns.h"
 #include "../rtttl.h"
 #include <stdbool.h>
-#ifdef TG_FLAT
+#ifdef SOUNDS_N3
 #include "ui_internal.h"
 #include "uisound.h"
 #include "tgc.h"
@@ -17,7 +17,7 @@ typedef int (*ui_sound_player)(unsigned int, const char *, bool, unsigned int);
 #endif
 
 static ui_sound_player buzzer_play;
-#ifdef TG_FLAT
+#ifdef SOUNDS_N3
 static void queue_click(void) {
     assert(buzzer_play(7, "4-Back.wav", false, 0) == 1);
 }
@@ -27,10 +27,10 @@ static int mute;
 static const char *trigger, *melody;
 static const char *choice_name;
 static const char *volume_str;
-static int warn_in_setup;            /* a warning arrives while the worker reads the settings */
+static int warn_in_setup;            /* a warning arrives while init reads the settings */
 static int config(const char *mod, const char *key, char *out, int len) {
     (void)mod; (void)len;
-#ifndef TG_FLAT
+#ifndef SOUNDS_N3
     if (!strcmp(key, "all")) { strcpy(out, "0"); return 1; }
 #endif
     if (choice_name && !strcmp(key, "sound")) { strcpy(out, choice_name); return strlen(out); }
@@ -55,29 +55,29 @@ static void logger(char level, const char *component, const char *fmt, ...) {
 }
 
 static void check_stock(void) {
-#ifdef TG_FLAT
+#ifdef SOUNDS_N3
     assert(buzzer_play(7, "13-Connected.wav", true, 0) == 44);
 #endif
     assert(buzzer_play(7, "warning.wav", true, 0) == 45);
     assert(buzzer_play(7, "warning.wav", true, 3) == 42);
     assert(buzzer_play(7, "4-Back.wav", true, 3) == 46);
-#ifdef TG_FLAT
+#ifdef SOUNDS_N3
     assert(buzzer_play(7, "4-Back.wav", true, 0) == 47);
 #endif
 }
 
-#ifdef TG_FLAT
+#ifdef SOUNDS_N3
 static void check_choices(void) {
     for (int c = SND_ORIGINAL; c <= SND_OFF; c++) {
         for (int v = SND_VOL_MIN; v <= SND_VOL_MAX; v += 10) {
             const snd_pattern *p = NULL;
             assert(snd_decide(c, v, NULL, 0, &p) == SND_PASS);
             assert(snd_decide(c, v, "warning.wav", 0, &p) == SND_PASS);
-            assert(snd_decide(c, v, "13-Connected.wav", 0, &p) == SND_PASS);
+            if (c == SND_OFF) assert(snd_decide(c, v, "13-Connected.wav", 0, &p) == SND_PASS);
             for (size_t i = 0; i < sizeof SND_WAVS / sizeof *SND_WAVS; i++) {
                 const char *wav = SND_WAVS[i].wav;
                 assert(snd_decide(c, v, wav, 1, &p) == SND_PASS);
-                if (SND_WAVS[i].kind == SND_DONE) continue;
+                if (c == SND_OFF && SND_WAVS[i].kind == SND_DONE) continue;
                 int action = snd_decide(c, v, wav, 0, &p);
                 if (c == SND_OFF) assert(action == SND_MUTE);
                 else if (c == SND_ORIGINAL && v == 100) assert(action == SND_PASS);
@@ -193,25 +193,6 @@ static void check_tune(void *lib, const tg_host *host, int (*init)(const tg_host
     assert(__atomic_load_n(&warned, __ATOMIC_ACQUIRE));
 }
 
-#ifdef TG_FLAT
-/* The player loads after init: the startup tune plays unless stock audio came during the setup. */
-static void check_late_tune(void *lib, const char *when) {
-    int fds[2], *sink = dlsym(lib, "note_fd");
-    assert(sink && pipe(fds) == 0);
-    *sink = fds[1];
-    int first = !strcmp(when, "late-first"), during = !strcmp(when, "late-setup");
-    if (during) warn_in_setup = 1;
-    /* the first call is what finds the player and wakes the worker */
-    if (first) assert(buzzer_play(7, "warning.wav", false, 0) == 45);
-    else assert(buzzer_play(7, "4-Back.wav", false, 0) == 47);
-    for (int i = 0; i < 1000 && !__atomic_load_n(&ready, __ATOMIC_ACQUIRE); i++) usleep(1000);
-    assert(__atomic_load_n(&ready, __ATOMIC_ACQUIRE) && !warn_in_setup);
-    struct pollfd reader = { .fd = fds[0], .events = POLLIN };
-    if (first || during) assert(poll(&reader, 1, 100) == 0);
-    else expect_tone(fds[0], 2093, 214);
-}
-#endif
-
 int main(int argc, char **argv) {
     assert(argc == 4 || argc == 5);
     int mode = atoi(argv[3]);
@@ -222,15 +203,10 @@ int main(int argc, char **argv) {
     void (*changed)(int) = dlsym(mod, "tg_mod_changed");
     assert(buzzer_play && init && changed);
     static const tg_host host = { .cfg_get = config, .log = logger };
-    int late = argc == 5 && !strncmp(argv[4], "late", 4), late_tune = late && argv[4][4];
+    int late = argc == 5 && !strcmp(argv[4], "late");
     assert(buzzer_play(7, "warning.wav", true, 0) == 0);
-    if (late_tune) {
-        trigger = "Startup";
-        melody = "Tune:d=8,o=5,b=140:c,e,g";
-    }
-    /* init reads the settings itself, before the worker does */
     if (late) assert(init(&host) == 0);
-#ifdef TG_FLAT
+#ifdef SOUNDS_N3
     check_choices();
     assert(!dlsym(mod, "gs_buzzer_playback"));
     void *lib = dlopen(argv[2], RTLD_NOW | RTLD_LOCAL);
@@ -241,26 +217,32 @@ int main(int argc, char **argv) {
     void *lib = dlopen(argv[2], RTLD_NOW | RTLD_GLOBAL);
     assert(lib);
 #endif
-#ifdef TG_FLAT
-    if (late_tune) {
-        check_late_tune(lib, argv[4]);
-        return 0;
-    }
-#endif
     check_stock();
     if (argc == 5 && !strcmp(argv[4], "tune")) {
         check_tune(lib, &host, init, changed);
         return 0;
     }
-    if (!late) assert(init(&host) == 0);
     if (late) {
-        int *result = mode == 0 ? &warned : &ready;
-        for (int i = 0; i < 1000 && !__atomic_load_n(result, __ATOMIC_ACQUIRE); i++) usleep(1000);
-        assert(__atomic_load_n(result, __ATOMIC_ACQUIRE));
+        assert(warned && !ready);
+        assert(buzzer_play(7, "4-Back.wav", false, 0) == 47);
+        return 0;
     }
+    if (argc == 5 && !strcmp(argv[4], "setup-warning")) {
+        int fds[2], *sink = dlsym(lib, "note_fd");
+        assert(sink && pipe(fds) == 0);
+        *sink = fds[1];
+        trigger = "Startup";
+        melody = "Tune:d=8,o=5,b=140:c,e,g";
+        warn_in_setup = 1;
+        assert(init(&host) == 0 && ready && !warn_in_setup);
+        struct pollfd reader = { .fd = fds[0], .events = POLLIN };
+        assert(poll(&reader, 1, 100) == 0);
+        return 0;
+    }
+    assert(init(&host) == 0);
     check_stock();
     assert(__atomic_load_n(&warned, __ATOMIC_ACQUIRE) == (mode == 0));
-#ifndef TG_FLAT
+#ifndef SOUNDS_N3
     assert(note(NULL, 440, 25, 80) == 43);
 #else
     if (mode == 2) {
@@ -297,6 +279,14 @@ int main(int argc, char **argv) {
         }
         check_stock();
     }
+    assert(buzzer_play(7, "13-Connected.wav", false, 0) == 1);
+    for (size_t j = 0; j < sizeof wood_done / sizeof *wood_done; j++) {
+        const snd_note *n = &wood_done[j];
+        if (!n->duty) continue;
+        int got[3];
+        assert(read(fds[0], got, sizeof got) == sizeof got);
+        assert(got[0] == n->hz && got[1] == snd_duty(n->duty, 50) && got[2] == n->ms);
+    }
     /* Hold the first note in the player while a second click queues and mute arrives. */
     int gate[2], first[3];
     assert(pipe(gate) == 0);
@@ -318,6 +308,7 @@ int main(int argc, char **argv) {
     }
     mute = 1;
     changed(TG_CHANGED_CONFIG);
+    assert(buzzer_play(7, "13-Connected.wav", false, 0) == 44);
     assert(buzzer_play(7, names[0], false, 0) == 1);
     check_stock();
     int quick = argc == 5 && !strcmp(argv[4], "quick");

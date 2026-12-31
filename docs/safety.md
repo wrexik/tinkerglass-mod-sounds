@@ -2,17 +2,21 @@
 
 On firmware 01.00.0900 the core-only session passed start, stop and menu
 checks. A read-only check found the buzzer and playback entry points.
-Custom playback, alert audibility and recovery with Sounds remain unverified.
+A [reviewer on PR #4](https://github.com/tinkerglass-org/tinkerglass-mod-sounds/pull/4)
+reported Select playback in both menus and one Startup tune after restart
+with the earlier 0e1d1be build on 01.00.0900. The reviewer did not check
+warnings or the stock connected chime. The current build needs hardware
+testing on both firmware versions.
 
-The Linux fixture simulates a privately loaded player, including late loading.
-The first call used to discover a late player stays stock. If the manager
-returns null, the triggering click may be silent and subsequent calls revert
-to stock. Muting cannot stop a note already playing.
+The N3 alpha resolves the privately loaded player during initialization.
+If the player is missing, customization remains disabled for this session.
+The forwarding hook can still find the stock player later. A null manager
+can silence the triggering click before subsequent calls revert to stock.
 
 ## Before declaring zv300 support
 
 Use a maintainer-approved bench setup with the aircraft off and automatic
-startup disabled. The N3 lacks the RAM trial available on Goggles 3.
+startup disabled. Treat installation as persistent.
 Confirm a recovery procedure before installing any test build.
 
 - Record stock navigation and connection sounds for comparison.
@@ -31,7 +35,8 @@ Confirm a recovery procedure before installing any test build.
 Custom tune defaults to Off. Startup refers to one Tinkerglass session.
 Select replaces a navigation click, including the clicks the Tinkerglass
 console maps to Select. The normal volume slider scales tune playback.
-On N3 the stock player handles connection sounds, warnings and repeated calls.
+On N3, presets replace the connected chime. Off and Original at 100%
+leave it stock. Warnings and repeat requests always go to the stock player.
 
 The worker copies the score before playback. Another click, mute or a
 forwarded stock sound cancels the queued tune and subsequent notes. The
@@ -45,7 +50,8 @@ With the aircraft off and volume low, record the result of each check.
 | --- | --- | --- |
 | Start with Custom tune Off | Navigation uses the selected stock or preset clicks | Pending |
 | Start with Startup selected | One tune after player initialization, none on a settings refresh | Pending |
-| Pick Select and use DJI menus | Select plays the tune. Move and Back keep their assigned sounds | Pending |
+| Pick Select and use both menus | Every console button plays Select. DJI menus can also map Move and Back to Select | Pending |
+| Connect with a preset, then Off | Preset chime first, stock chime with Off | Pending |
 | Enter invalid RTTTL | Regular navigation clicks remain available | Pending |
 | Mute during a tune | Remaining notes stop after the current step | Pending |
 | Simulate a warning during a tune on the bench | Warning stays audible at stock volume on N3 | Pending |
@@ -76,3 +82,11 @@ can take the buzzer lock. This does not guarantee scheduling priority.
 On the bench, check a safely simulated repeating warning that starts
 before the tune as well as one that starts during it. Neither case has
 been verified on goggles.
+
+
+Version 1.3.1-n3.alpha.3 targets 01.00.0900 and 01.00.1500 explicitly.
+The staging script selects N3 audio handling independently of the SDK
+installation layout. On core 225afd69 the Linux and AArch64 fixtures
+verified preset chime playback, stock forwarding with Off, and suppression
+of the startup tune when a warning arrives during initialization. Strict
+source and archive checks passed for the current N3 target, 01.00.1500.
